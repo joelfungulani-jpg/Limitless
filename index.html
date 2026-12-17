@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Study Tracker</title>
+<meta name="claude:search" content="A personal study tracker for a physics student. Shows today’s study sessions from a weekly timetable, a pomodoro timer, test grades with end-of-semester targets, and a weekly performance grid. Dark and light themes; data stays in the browser.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#10131c">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f5f6fa;--card:#fff;--tx:#1b1f2a;--mu:#6a7287;--ac:#4f6bed;--ok:#1f9d63;--bd:#e1e4ee;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10131c;--card:#1a1f2d;--tx:#e8ebf5;--mu:#8e97b0;--ac:#7b93ff;--ok:#3fc68a;--bd:#2a3144;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10131c;--card:#1a1f2d;--tx:#e8ebf5;--mu:#8e97b0;--ac:#7b93ff;--ok:#3fc68a;--bd:#2a3144;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:640px;margin:0 auto;padding:14px 14px 40px}
+h1{font-size:20px;margin:4px 0}h2{font-size:16px;margin:18px 0 8px}
+.mu{color:var(--mu);font-size:13px}
+.top{display:flex;justify-content:space-between;align-items:center}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin:8px 0}
+.row{display:flex;gap:10px;align-items:center}
+.grow{flex:1}
+.done{opacity:.55}.done .nm{text-decoration:line-through}
+nav{position:sticky;top:0;z-index:5;display:flex;background:var(--card);border:1px solid var(--bd);border-radius:12px;margin:10px 0;overflow:hidden}
+nav button{flex:1;padding:14px 4px;background:none;border:0;color:var(--mu);font:inherit;font-size:13px}
+nav button.on{color:var(--ac);font-weight:600;background:var(--bg)}
+@media (min-width:800px){body{max-width:none;margin:0;padding:14px 24px 40px 230px}main{max-width:680px}nav{position:fixed;left:0;top:0;bottom:0;width:200px;flex-direction:column;justify-content:flex-start;border-radius:0;border-width:0 1px 0 0;margin:0;padding-top:70px}nav button{flex:none;text-align:left;padding:14px 18px;font-size:15px}}
+input[type=number]{width:64px;padding:6px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--ok)}
+button.b{background:var(--ac);color:#fff;border:0;border-radius:8px;padding:8px 14px;font:inherit}
+button.g{background:none;border:1px solid var(--bd);color:var(--tx);border-radius:8px;padding:6px 10px;font:inherit}
+.bar{height:8px;background:var(--bd);border-radius:5px;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--ac)}
+.tm{font-size:44px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
+.sc{overflow-x:auto}table{border-collapse:collapse;min-width:100%}td,th{padding:5px 4px;text-align:center;font-size:13px;white-space:nowrap}th{color:var(--mu);font-weight:500}td:first-child,th:first-child{text-align:left}
+.ph.cur{border-color:var(--ac)}
+.hide{display:none}
+</style>
+</head>
+<body>
+<div class="top"><div><h1>Study Tracker</h1><div class="mu" id="dt"></div></div><button class="g" id="th">Theme</button></div>
+<nav id="nav"></nav>
+<main id="v"></main>
+<script>
+const C=[["mp","Modern physics"],["cm","Classical mechanics"],["sa","Statistical analysis"],["cpp","C++ programming"],["el","Intro to electronics"]];
+const nm=k=>C.find(c=>c[0]===k)[1];
+const START=new Date(2026,11,12),END=new Date(2027,0,23);
+const PH=[["12–25 Dec","Reconstruct foundations",new Date(2026,11,12),new Date(2026,11,25)],["26 Dec–1 Jan","Strengthen application",new Date(2026,11,26),new Date(2027,0,1)],["2–8 Jan","Intensive examination practice",new Date(2027,0,2),new Date(2027,0,8)],["9–23 Jan","Light revision and rest",new Date(2027,0,9),new Date(2027,0,23)]];
+function blocks(d){const w=d.getDay(),b=[];
+ const M=["mp","cm","sa","cpp","el"],S={mp:"Pomodoro, detailed focus",cm:"Pomodoro, constant connections",cpp:"Pomodoro, from scratch"};
+ if(w>=1&&w<=5){const k=M[w-1];b.push({id:"am",c:k,t:"4am – 8am",h:4,s:S[k]||"Pomodoro"});b.push({id:"pm",c:null,t:"7pm onwards",h:6,s:"Interleaving + practice"});}
+ if(w==6){b.push({id:"a",c:"cm",t:"2pm – 6pm",h:4,s:S.cm});b.push({id:"b",c:"mp",t:"8pm onwards",h:4,s:S.mp});}
+ if(w==0){b.push({id:"a",c:"sa",t:"4am – 8am",h:4,s:"Pomodoro"});b.push({id:"b",c:"cpp",t:"2pm – 6pm",h:4,s:S.cpp});b.push({id:"c",c:"el",t:"8pm onwards",h:4,s:"Pomodoro"});}
+ return b}
+let S;try{S=JSON.parse(localStorage.getItem("st")||"null")}catch(e){}
+S=S||{tests:{mp:{t1:25.7},sa:{t1:62.9}},done:{},perf:{},theme:null};
+const save=()=>{try{localStorage.setItem("st",JSON.stringify(S))}catch(e){}};
+const key=d=>d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate();
+const today=new Date();let tab="today";
+const $=s=>document.querySelector(s);
+function theme(){const r=document.documentElement;S.theme?r.setAttribute("data-theme",S.theme):r.removeAttribute("data-theme")}
+$("#th").onclick=()=>{const dark=S.theme?S.theme==="dark":matchMedia("(prefers-color-scheme:dark)").matches;S.theme=dark?"light":"dark";theme();save()};
+$("#dt").textContent=today.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"});
+const tabs=[["today","Today"],["grades","Grades"],["weekly","Weekly"],["plan","Plan"]];
+function nav(){$("#nav").innerHTML=tabs.map(t=>`<button class="${t[0]===tab?"on":""}" data-t="${t[0]}">${t[1]}</button>`).join("");$("#nav").querySelectorAll("button").forEach(b=>b.onclick=()=>{tab=b.dataset.t;render()})}
+let tmr=null,left=1500,mode="Focus";
+function fmt(s){return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0")}
+function todayV(){const k=key(today),bl=blocks(today);
+ const hrs=bl.filter(b=>S.done[k+b.id]).reduce((a,b)=>a+b.h,0);
+ let h=`<div class="card"><div class="mu">${mode}</div><div class="tm" id="tm">${fmt(left)}</div><div class="row" style="justify-content:center;margin-top:8px"><button class="b" id="go">${tmr?"Pause":"Start"}</button><button class="g" id="rs">Reset</button><button class="g" id="sw">${mode==="Focus"?"Break":"Focus"}</button></div></div>`;
+ h+=`<h2>Today’s sessions <span class="mu">· ${hrs} of ${bl.reduce((a,b)=>a+b.h,0)} hrs done</span></h2>`;
+ h+=bl.map(b=>`<div class="card row ${S.done[k+b.id]?"done":""}"><input type="checkbox" data-d="${k+b.id}" ${S.done[k+b.id]?"checked":""}><div class="grow"><div class="nm"><b>${b.c?nm(b.c):"All courses"}</b></div><div class="mu">${b.t} · ${b.h} hrs · ${b.s}</div></div></div>`).join("")||`<div class="card mu">Nothing scheduled today. Rest well.</div>`;
+ const days=Math.max(0,Math.ceil((END-today)/864e5));h+=`<p class="mu">${days} days until 23 January.</p>`;return h}
+function gradesV(){let h=`<h2>Test grades <span class="mu">(percent)</span></h2>`,all=[];
+ h+=C.map(([k,n])=>{const t=S.tests[k]||{};const v=[t.t1,t.t2].filter(x=>x!==undefined&&x!=="");v.forEach(x=>all.push(+x));
+  const a=v.length?v.reduce((p,c)=>p+ +c,0)/v.length:null;
+  return `<div class="card"><b>${n}</b> <span class="mu">${a!==null?"· avg "+a.toFixed(1)+"%":""}</span><div class="row" style="margin-top:8px;flex-wrap:wrap"><label class="mu">Test 1 <input type="number" min="0" max="100" data-g="${k}.t1" value="${t.t1??""}"></label><label class="mu">Test 2 <input type="number" min="0" max="100" data-g="${k}.t2" value="${t.t2??""}"></label><label class="mu">EOS goal <input type="number" min="0" max="100" data-g="${k}.eos" value="${t.eos??""}"></label></div>${t.eos?`<div class="bar"><i style="width:${Math.min(100,a||0)/Math.max(1,t.eos)*100}%"></i></div><div class="mu">${a!==null?(a>=t.eos?"On target":(t.eos-a).toFixed(1)+" points to gain"):""}</div>`:""}<div class="mu" style="margin-top:6px">Issues: stress, unfamiliarity, overconfidence</div></div>`}).join("");
+ const av=all.length?(all.reduce((a,b)=>a+b,0)/all.length).toFixed(1):"–";return `<div class="card"><b>Overall average:</b> ${av}${av!=="–"?"%":""}</div>`+h}
+function weeklyV(){const wk=Math.min(5,Math.max(0,Math.floor((today-START)/(7*864e5))));
+ const hd=["12–19 Dec","20–26 Dec","27 Dec–2 Jan","3–9 Jan","10–16 Jan","17–23 Jan"];
+ let h=`<h2>Weekly performance <span class="mu">(theory and calculation efficiency, 0–100)</span></h2><div class="card sc"><table><tr><th>Course</th>${hd.map((x,i)=>`<th style="${i===wk?"color:var(--ac);font-weight:700":""}">W${i+1}<br>${x}</th>`).join("")}</tr>`;
+ h+=C.map(([k,n])=>`<tr><td>${n}</td>${[0,1,2,3,4,5].map(i=>`<td><input type="number" min="0" max="100" data-p="${k}.${i}" value="${(S.perf[k]||[])[i]??""}"></td>`).join("")}</tr>`).join("");
+ return h+`</table></div><p class="mu">Rate yourself after each week’s test practice. Falling numbers show where to put the next week’s extra hours.</p>`}
+function planV(){let h=`<h2>Plan: 12 Dec – 23 Jan</h2>`;
+ h+=PH.map(p=>`<div class="card ph ${today>=p[2]&&today<=new Date(p[3].getTime()+864e5-1)?"cur":""}"><b>${p[0]}</b><div>${p[1]}</div></div>`).join("");
+ h+=`<h2>Weekly timetable</h2>`;
+ const E="7pm onwards · All courses (interleaving + practice)";h+=[["Monday",["4–8am · Modern physics",E]],["Tuesday",["4–8am · Classical mechanics",E]],["Wednesday",["4–8am · Statistical analysis",E]],["Thursday",["4–8am · C++ programming",E]],["Friday",["4–8am · Intro to electronics",E]],["Saturday",["2–6pm · Classical mechanics","8pm onwards · Modern physics"]],["Sunday",["4–8am · Statistical analysis","2–6pm · C++ programming","8pm onwards · Intro to electronics"]]].map(r=>`<div class="card"><b>${r[0]}</b>${r[1].map(x=>{const p=x.split(" · ");return `<div class="row" style="margin-top:6px;align-items:flex-start"><span class="mu" style="width:96px;flex:none">${p[0]}</span><span class="grow">${p[1]}</span></div>`}).join("")}</div>`).join("");
+ return h}
+function render(){nav();const v=$("#v");v.innerHTML={today:todayV,grades:gradesV,weekly:weeklyV,plan:planV}[tab]();
+ v.querySelectorAll("[data-d]").forEach(e=>e.onchange=()=>{e.checked?S.done[e.dataset.d]=1:delete S.done[e.dataset.d];save();render()});
+ v.querySelectorAll("[data-g]").forEach(e=>e.onchange=()=>{const[k,f]=e.dataset.g.split(".");(S.tests[k]=S.tests[k]||{})[f]=e.value===""?undefined:+e.value;save();render()});
+ v.querySelectorAll("[data-p]").forEach(e=>e.onchange=()=>{const[k,i]=e.dataset.p.split(".");(S.perf[k]=S.perf[k]||[])[+i]=e.value===""?null:+e.value;save()});
+ if(tab==="today"){$("#go").onclick=()=>{if(tmr){clearInterval(tmr);tmr=null}else tmr=setInterval(()=>{left--;if(left<=0){clearInterval(tmr);tmr=null;try{navigator.vibrate&&navigator.vibrate([300,150,300])}catch(e){}left=0}const t=$("#tm");if(t)t.textContent=fmt(left);if(!tmr)render()},1000);render()};
+  $("#rs").onclick=()=>{clearInterval(tmr);tmr=null;left=mode==="Focus"?1500:300;render()};
+  $("#sw").onclick=()=>{clearInterval(tmr);tmr=null;mode=mode==="Focus"?"Break":"Focus";left=mode==="Focus"?1500:300;render()}}}
+theme();render();
+if("serviceWorker" in navigator&&location.protocol.indexOf("http")===0)navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script>
+</body>
+</html>

@@ -51,19 +51,8 @@ S=S||{lib:[],subj:[],slots:[],phases:[],scores:{},goal:{},perf:{},done:{},start:
 S.lib=S.lib||[];
 function idb(op,k,v){return new Promise((res,rej)=>{const r=indexedDB.open("limitless",1);r.onupgradeneeded=()=>r.result.createObjectStore("f");r.onerror=()=>rej(r.error);r.onsuccess=()=>{const tx=r.result.transaction("f",op==="get"?"readonly":"readwrite"),st=tx.objectStore("f"),q=op==="put"?st.put(v,k):op==="get"?st.get(k):st.delete(k);tx.oncomplete=()=>res(q.result);tx.onerror=()=>rej(tx.error)}})}
 const lsave=()=>{try{localStorage.setItem("st2",JSON.stringify(S))}catch(e){}};
-const save=()=>{S._t=Date.now();lsave();queuePush()};
+const save=()=>{S._t=Date.now();lsave();try{window.LA&&LA.changed&&LA.changed()}catch(e){}};
 function loadScript(src){return new Promise((ok,fail)=>{if(document.querySelector('script[src="'+src+'"]'))return ok();const e=document.createElement("script");e.src=src;e.onload=ok;e.onerror=()=>fail(new Error("load"));document.head.appendChild(e)})}
-const CFG=()=>window.LB||{};let sb=null,user=null,syncMsg="",pt=null;
-function initSB(){const c=CFG();if(!c.url||!c.key)return;
- loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js").then(()=>{sb=window.supabase.createClient(c.url,c.key);
-  sb.auth.getSession().then(r=>{user=r.data.session?r.data.session.user:null;if(user)pull();render()});
-  sb.auth.onAuthStateChange((ev,ss)=>{const u=ss?ss.user:null;if((u&&u.id)!==(user&&user.id)){user=u;if(u)pull();render()}})}).catch(()=>{syncMsg="You are offline. Sync is paused."})}
-async function pull(){if(!sb||!user)return;try{const r=await sb.from("user_data").select("data").eq("user_id",user.id).maybeSingle();if(r.error)throw r.error;const d=r.data&&r.data.data,empty=!S.subj.length&&!S.slots.length&&!S.lib.length;
-  if(d&&(empty||(d._t||0)>(S._t||0))){const th=S.theme;S=Object.assign({lib:[],subj:[],slots:[],phases:[],scores:{},goal:{},perf:{},done:{}},d);if(!S.theme)S.theme=th;lsave();applyTheme();syncMsg="Loaded from your account."}
-  else{await push();syncMsg="Saved to your account."}}catch(e){syncMsg="Sync failed: "+(e.message||"check the setup")}render()}
-function amsg(t){const m=$("#am");if(m)m.textContent=t}
-async function push(){if(!sb||!user)return;const r=await sb.from("user_data").upsert({user_id:user.id,data:S,updated_at:new Date().toISOString()});if(r.error)throw r.error}
-function queuePush(){if(!sb||!user)return;clearTimeout(pt);pt=setTimeout(()=>push().then(()=>{syncMsg="Synced at "+new Date().toLocaleTimeString()}).catch(e=>{syncMsg="Sync failed: "+e.message}),2000)}
 const $=s=>document.querySelector(s),today=new Date(),wd=d=>(d.getDay()+6)%7;
 const nm=id=>id?((S.subj.find(x=>x.id===id)||{}).name||"?"):"All subjects";
 let tab="today",tmr=null,left=S.fm*60,mode="Focus",ctx=null;
@@ -97,10 +86,6 @@ const A={
  perf(id,i,v){(S.perf[id]=S.perf[id]||[])[i]=v===""?null:+v;save()},
  notif(){try{Notification.requestPermission().then(()=>{beep(1);render()})}catch(e){beep(1)}},
  test(){beep(3)},
- async signin(){const r=await sb.auth.signInWithPassword({email:$("#ae").value.trim(),password:$("#ap").value});amsg(r.error?r.error.message:"Signed in.")},
- async signup(){const r=await sb.auth.signUp({email:$("#ae").value.trim(),password:$("#ap").value});amsg(r.error?r.error.message:(r.data.session?"Account created.":"Check your email to confirm your account, then sign in."))},
- async out(){await sb.auth.signOut()},
- async syncNow(){syncMsg="Syncing…";render();await pull()},
  async addLib(){const t=$("#lt").value.trim(),fl=$("#lfile").files[0];if(!t&&!fl)return alertMsg("Add a title","Type a title or choose a file first.");
   const id=uid(),it={id,t:t||fl.name,k:$("#lk").value,s:$("#ls").value,u:$("#lu").value.trim(),n:$("#ln").value.trim(),st:0};
   if(fl){if(fl.size>80*1048576)return alertMsg("File too big","Choose a file under 80 MB.");try{await idb("put",id,fl);it.f={n:fl.name,z:fl.size}}catch(e){return alertMsg("Could not save the file","Your browser blocked storage. Use the web link option instead.")}}
@@ -148,15 +133,12 @@ let lq="",lf="";const ST=["To do","In progress","Done"];
 function libList(){const l=S.lib.filter(x=>(!lf||x.s===lf)&&(!lq||(x.t+" "+x.n).toLowerCase().includes(lq.toLowerCase())));
  return l.map(x=>`<div class="card"><div class="row"><div class="grow"><b>${/^https?:\/\//i.test(x.u)?`<a href="${esc(x.u)}" target="_blank" rel="noopener" style="color:var(--ac)">${esc(x.t)}</a>`:esc(x.t)}</b><div class="mu">${esc(x.k)}${x.s&&S.subj.some(y=>y.id===x.s)?" · "+esc(nm(x.s)):""}${x.f?" · "+(x.f.z/1048576).toFixed(1)+" MB on this device":""}</div></div>${x.f?`<button class="b" onclick="A.open('${x.id}')">Open</button>`:""}<button class="g" onclick="A.cyc('${x.id}')">${ST[x.st]}</button><button class="x" onclick="A.delLib('${x.id}')">✕</button></div>${x.n?`<div class="mu" style="margin-top:6px">${esc(x.n)}</div>`:""}</div>`).join("")||`<p class="mu">No books yet. Use the form above to add your first one.</p>`}
 function libV(){return `<h2>Library</h2><div class="card"><b>Add a book or file</b><p class="mu">1. Type a title.<br>2. Tap <b>Choose file</b> to pick a PDF or document from your phone, or paste a web link instead.<br>3. Tap <b>Add to library</b>.<br>Files are saved on this device only.</p><input id="lt" placeholder="Title, e.g. Classical Mechanics (Gregory)" style="width:100%"><div class="row wr" style="margin:10px 0"><select id="lk">${["Book","Past paper","Notes","Video","Link","Formula sheet","Other"].map(k=>`<option>${k}</option>`).join("")}</select><select id="ls"><option value="">No subject</option>${S.subj.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join("")}</select></div><div class="mu" style="margin-bottom:4px">Choose file (optional, up to 80 MB)</div><input id="lfile" type="file" accept=".pdf,.epub,.doc,.docx,.txt,.ppt,.pptx,image/*" style="width:100%"><input id="lu" placeholder="Or paste a web link" style="width:100%;margin:10px 0"><input id="ln" placeholder="Note (optional), e.g. chapters 3 to 5" style="width:100%;margin-bottom:10px"><button class="b" onclick="A.addLib()">Add to library</button></div><div class="row wr"><input class="grow" placeholder="Search library" oninput="A.lq(this.value)"><select onchange="A.lf(this.value)"><option value="">All subjects</option>${S.subj.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join("")}</select></div><div id="ll">${libList()}</div>`}
-function acctV(){const c=CFG();
- if(!c.url||!c.key)return `<h2>Account</h2><div class="card"><p class="mu">Accounts are not set up yet. The app owner needs to fill in config.js. Everything else works on this device.</p></div>`;
- if(!sb)return `<h2>Account</h2><div class="card mu">Loading… if this stays, you may be offline.</div>`;
- if(user)return `<h2>Account</h2><div class="card"><b>${esc(user.email)}</b><p class="mu">${esc(syncMsg||"Signed in.")}</p><div class="row wr"><button class="b" onclick="A.syncNow()">Sync now</button><button class="g" onclick="A.out()">Sign out</button></div><p class="mu">Your timetable, scores, plan and library list sync between your devices. Files added from a phone stay on that phone.</p></div>`;
- return `<h2>Sign in</h2><div class="card"><p class="mu">Sign in to keep your setup safe and use it on your phone and PC. The app also works without an account.</p><input id="ae" type="email" placeholder="Email" style="width:100%"><input id="ap" type="password" placeholder="Password (at least 6 characters)" style="width:100%;margin:10px 0"><div class="row wr"><button class="b" onclick="A.signin()">Sign in</button><button class="g" onclick="A.signup()">Create account</button></div><p class="mu" id="am">${esc(syncMsg)}</p></div>`}
 function fbV(){return `<h2>Help us improve</h2><div class="card"><p class="mu">Tell us what to add, fix or make clearer. Tapping send opens your email app with your message ready to go.</p><select id="fbc"><option>Idea</option><option>Something is broken</option><option>Confusing</option><option>Other</option></select><textarea id="fbm" rows="6" style="width:100%;margin:10px 0;padding:8px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit" placeholder="What would make Limitless better for you?"></textarea><button class="b" onclick="A.fb()">Send by email</button></div>`}
-function render(){$("#nav").innerHTML=tabs.map(t=>`<button class="${t[0]===tab?"on":""}" onclick="tab='${t[0]}';render()">${t[1]}</button>`).join("");$("#v").innerHTML={today:todayV,subj:subjV,tt:ttV,plan:planV,prog:progV,lib:libV,fb:fbV,acct:acctV}[tab]()}
+function acctTab(){try{if(window.LA)return LA.view()}catch(e){}return `<h2>Account</h2><div class="card mu">Accounts are not available right now. The rest of the app works normally.</div>`}
+function render(){$("#nav").innerHTML=tabs.map(t=>`<button class="${t[0]===tab?"on":""}" onclick="tab='${t[0]}';render()">${t[1]}</button>`).join("");$("#v").innerHTML={today:todayV,subj:subjV,tt:ttV,plan:planV,prog:progV,lib:libV,fb:fbV,acct:acctTab}[tab]()}
 $("#dt").textContent=today.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"});
-applyTheme();render();initSB();
+applyTheme();render();
+loadScript("account.js").catch(()=>{});
 if("serviceWorker" in navigator&&location.protocol.indexOf("http")===0)navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script>
 </body>
